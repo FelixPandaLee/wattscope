@@ -1,0 +1,11 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const html=fs.readFileSync(__dirname+'/index.html','utf8'), js=[...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
+js.forEach(x=>new vm.Script(x));const ctx=vm.createContext({});vm.runInContext(js[0],ctx);
+const d=ctx.estimate([{name:'Lamp',w:12,h:5,q:2},{name:'Laptop',w:60,h:5,q:1}],0.6,30,5);
+assert.equal(d.top.name,'Laptop');assert.equal(d.kwh,12.6);assert.ok(Math.abs(d.cost-7.56)<1e-10);assert.ok(Math.abs(d.saving-1.08)<1e-10);
+assert.equal(ctx.estimate([],0,30,0).cost,0);
+assert.equal(ctx.estimate([{name:'x',w:100,h:.5,q:1}],1,1,1).saving,.05);
+assert.throws(()=>ctx.estimate([{name:'x',w:22,h:25,q:1}],.6,30,8));
+assert.throws(()=>ctx.estimate([{name:'x',w:22,h:5,q:1.5}],.6,30,8));
+assert.throws(()=>ctx.estimate([], '',30,10));assert.equal(ctx.csvCell('=3+3'), '"\'=3+3"');
+console.log('JS syntax + energy math, ranking, savings, validation and CSV tests passed');

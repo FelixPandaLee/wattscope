@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>WattScope · Electricity budget lab</title>
+<style>
+:root{color-scheme:dark;--ground:#0c1318;--panel:#142029;--line:#344751;--muted:#b0c1c9;--accent:#b7f880;--ink:#f1f7f8}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top right,#243e32 0%,transparent 50%),var(--ground);color:var(--ink);font:16px/1.6 system-ui,sans-serif}main{max-width:1050px;margin:auto;padding:36px 20px 50px}header{max-width:750px;margin-bottom:26px}.eyebrow{color:var(--accent);letter-spacing:.13em;font:700 .85rem ui-monospace,monospace}h1{font-size:clamp(2.1rem,6vw,4.1rem);margin:.13em 0;line-height:1.12}h2{margin:0 0 12px;font-size:1.24rem}p{margin:.5em 0;color:var(--muted)}section{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:18px;margin-top:16px}.inputs,.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.metric{border-top:2px solid var(--accent);padding-top:8px}.metric strong{display:block;color:var(--accent);font-size:clamp(1.3rem,4vw,2.2rem);line-height:1.2}.metric span,small{color:var(--muted)}label{display:block;font-size:.9rem}button,input{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:#101a21;padding:7px 10px}input{width:100%;margin-top:4px}button{cursor:pointer}button:hover{border-color:var(--accent)}button.primary{background:var(--accent);color:#14200d;font-weight:700}button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.row{display:grid;grid-template-columns:1.35fr repeat(3,1fr) auto;gap:9px;align-items:end;padding:10px 0;border-bottom:1px solid var(--line)}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.bar{display:grid;grid-template-columns:minmax(72px,1fr) 4fr minmax(65px,auto);align-items:center;gap:10px;margin:.55em 0}.bar b{overflow-wrap:anywhere}.track{height:12px;background:#273940;border-radius:6px;overflow:hidden}.fill{height:100%;background:linear-gradient(90deg,#59b9ad,#b7f880);border-radius:6px}.error{color:#ffb9a7}.ok{color:var(--accent)}footer{color:var(--muted);font-size:.9rem;margin-top:20px}@media(max-width:580px){main{padding:22px 12px}.inputs{grid-template-columns:repeat(2,1fr)}.row{grid-template-columns:1fr 1fr}.row label:first-child{grid-column:1/-1}.row button{justify-self:start}.bar{grid-template-columns:1fr 2fr auto}}
+
+header .eyebrow{display:flex;justify-content:space-between;gap:12px;align-items:center}header button{letter-spacing:normal;font:600 .9rem system-ui;color:var(--ink);min-height:42px}button:disabled{cursor:not-allowed;opacity:.6}.metrics>div{min-width:0}.log{font-variant-numeric:tabular-nums}#status{font-weight:700}#hint{font-size:.9rem}.result-actions{margin-bottom:14px}.bar span{text-align:right;font-variant-numeric:tabular-nums}@media(max-width:380px){.metrics{gap:8px}.metric span{font-size:.85rem}.bar{gap:6px}} 
+</style></head><body><main>
+<header><div class="eyebrow"><span>WATTSCOPE / ENERGY LAB 01</span><button type="button" id="lang">中文</button></div><h1 data-i="title"></h1><p data-i="intro"></p></header>
+<section aria-labelledby="summary"><h2 id="summary" data-i="summary"></h2><div class="metrics"><div class="metric"><strong id="kwh">—</strong><span data-i="kwh"></span></div><div class="metric"><strong id="cost">—</strong><span data-i="cost"></span></div><div class="metric"><strong id="delta">—</strong><span data-i="delta"></span></div></div>
+<p id="status" role="status"></p><p id="tip"></p><div class="actions result-actions"><button type="button" id="scenario" data-i="apply"></button><button type="button" id="undo" data-i="undo" hidden></button></div><div id="bars"></div></section>
+<section aria-labelledby="setup"><h2 id="setup" data-i="setup"></h2><div class="inputs">
+<label><span data-i="rate"></span><input id="rate" type="number" min="0" max="100" step="any" value="0.6"></label>
+<label><span data-i="days"></span><input id="days" type="number" min="1" max="366" step="1" value="30"></label>
+<label><span data-i="budget"></span><input id="budget" type="number" min="0" max="1000000" step="any" value="30"></label></div><div id="rows"></div>
+<div class="actions"><button type="button" id="add" class="primary" data-i="add"></button><button type="button" id="sample" data-i="sample"></button><button type="button" id="export" data-i="export"></button></div><p id="hint" data-i="hint"></p></section>
+<footer data-i="method"></footer>
+</main>
+<script id="core">
+const num=(x,min,max)=>String(x).trim()!==''&&Number.isFinite(+x)&&+x>=min&&+x<=max;
+function estimate(items,rate,days,budget){
+  if(!num(rate,0,100)||!num(days,1,366)||!Number.isInteger(+days)||!num(budget,0,1000000))throw Error('settings');
+  const rows=items.map((x,i)=>{if(!String(x.name).trim()||!num(x.w,0,100000)||!num(x.h,0,24)||!num(x.q,1,100)||!Number.isInteger(+x.q))throw Error('device:'+(i+1));return {...x,index:i,kwh:x.w*x.h*x.q*days/1000};}).sort((a,b)=>b.kwh-a.kwh);
+  const kwh=rows.reduce((s,x)=>s+x.kwh,0),cost=kwh*rate,top=rows[0];
+  return {rows,kwh,cost,budget:+budget,saving:top?top.w*Math.min(1,top.h)*top.q*days/1000*rate:0,top};
+}
+function csvCell(x){let s=String(x);if(/^\s*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';}
+</script>
+<script>
+const $=id=>document.getElementById(id), n=x=>x.toFixed(2), rows=$('rows');
+const strings={
+ en:{title:'Electricity budget lab',intro:'Find the device driving your electricity bill, then try using it for an hour less per day.',summary:'01 · Your electricity estimate',setup:'02 · Edit your equipment',kwh:'Estimated energy (kWh)',cost:'Estimated bill (CNY)',delta:'Potential savings (CNY)',rate:'Flat rate (CNY / kWh)',days:'Days in estimate',budget:'Budget (CNY)',fields:['Device','Power (W)','Hours / day','Qty'],newDevice:'New device',sampleNames:['Desk lamp','Laptop','Monitor','Fan'],add:'＋ Add device',sample:'Restore example',export:'Download CSV',remove:'Remove',apply:'Try 1 hour less per day',undo:'Undo trial',empty:'Add an active device to compare energy use.',over:'Over budget by',under:'Remaining budget:',share:'of your estimated energy.',now:'Trial:',prior:'previous estimate',settings:'Check rate, budget and days. Days must be a whole number from 1 to 366.',device:'Check device #',deviceHelp:': enter a name, 0–100,000 W, 0–24 hours, and a whole quantity from 1 to 100.',csv:['Device','Power (W)','Hours/day','Quantity','Estimated kWh','Estimated CNY'],hint:'Example devices and rates are fictional. You can add up to 30 devices.',method:'Method: watts × daily hours × quantity × days ÷ 1,000. This is a flat-rate estimate, not a meter reading. It excludes standby draw, changing loads and tiered prices. Nothing leaves your browser.'},
+ zh:{title:'用电预算实验台',intro:'先找出最耗电的设备，再试试每天少用一小时，看看电费能差多少。',summary:'01 · 你的用电估算',setup:'02 · 编辑设备清单',kwh:'估算用电（kWh）',cost:'估算电费（元）',delta:'预计可省（元）',rate:'电价（元 / kWh）',days:'估算天数',budget:'预算（元）',fields:['设备名称','功率（W）','每日小时','数量'],newDevice:'新设备',sampleNames:['台灯','笔记本电脑','显示器','循环扇'],add:'＋ 加一项设备',sample:'恢复示例',export:'导出 CSV',remove:'移除',apply:'试试每天少用 1 小时',undo:'撤销试算',empty:'添加一项在使用的用电设备来比较。',over:'超出预算',under:'预算余量：',share:'的估算用电。',now:'试算：',prior:'试算前',settings:'检查电价、预算和天数：天数须为 1–366 的整数。',device:'请检查第 ',deviceHelp:' 项设备：填写名称，功率 0–100000 W，每日时长 0–24 小时，数量为 1–100 的整数。',csv:['设备','功率(W)','日均小时','数量','估算电量(kWh)','估算费用(元)'],hint:'示例设备和电价均为虚构。最多添加 30 项设备。',method:'计算方法：功率（W）× 每日小时 × 数量 × 天数 ÷ 1000。采用固定电价，不是实测用电量；不计待机、动态负载或阶梯电价。数据不会离开浏览器。'}
+};
+const powers=[[8,5,1],[60,5,1],[25,5,1],[35,4,1]];
+let lang='en', trial=null;
+const t=()=>strings[lang], money=x=>'¥'+n(x);
+function add(values, sampleId=-1){
+  const row=document.createElement('div');row.className='row';row.dataset.sample=sampleId;
+  values.forEach((v,i)=>{const l=document.createElement('label'), span=document.createElement('span'), input=document.createElement('input');span.textContent=t().fields[i];if(i){input.type='number';input.step=i===3?'1':'any';input.min=i===3?'1':'0';input.max=[0,100000,24,100][i];}else input.maxLength=60;input.value=v;l.append(span,input);row.append(l);});
+  const b=document.createElement('button');b.type='button';b.textContent=t().remove;
+  b.onclick=()=>{const next=row.nextElementSibling??row.previousElementSibling;trial=null;row.remove();render();(next?.querySelector('input')??$('add')).focus();};
+  row.append(b);rows.append(row);
+}
+function localize(){
+  document.documentElement.lang=lang==='en'?'en':'zh-CN';
+  document.title='WattScope · '+t().title;
+  $('lang').textContent=lang==='en'?'中文':'English';
+  document.querySelectorAll('[data-i]').forEach(e=>e.textContent=t()[e.dataset.i]);
+  [...rows.children].forEach(row=>{
+    row.querySelectorAll('label span').forEach((e,i)=>e.textContent=t().fields[i]);
+    const id=Number(row.dataset.sample);
+    if(id>=0)row.querySelector('input').value=t().sampleNames[id];
+    row.querySelector('button').textContent=t().remove;
+  });
+}
+function get(){return estimate([...rows.children].map(row=>{const [name,w,h,q]=[...row.querySelectorAll('input')].map(x=>x.value);return {name,w,h,q};}),$('rate').value,$('days').value,$('budget').value);}
+function render(){
+  const bars=$('bars'),status=$('status'),l=t();bars.replaceChildren();
+  $('add').disabled=rows.children.length>=30;
+  [...rows.children].forEach((row,i)=>{const name=row.querySelector('input').value.trim();row.querySelector('button').setAttribute('aria-label',l.remove+' '+(name||i+1));});
+  $('undo').hidden=!trial;
+  try{
+    const d=get(),over=d.cost-d.budget>1e-9;
+    $('kwh').textContent=n(d.kwh);$('cost').textContent=money(d.cost);$('delta').textContent=money(trial?Math.max(0,trial.cost-d.cost):d.saving);
+    status.className=over?'error':'ok';
+    status.textContent=(over?l.over:l.under)+' '+money(Math.abs(d.cost-d.budget))+(trial?' · '+l.prior+' '+money(trial.cost):'');
+    $('tip').textContent=d.top&&d.kwh>0?d.top.name+' · '+Math.round(100*d.top.kwh/d.kwh)+'% '+l.share:l.empty;
+    for(const row of d.rows){const wrap=document.createElement('div'),label=document.createElement('b'),track=document.createElement('div'),fill=document.createElement('div'),amount=document.createElement('span');wrap.className='bar';label.textContent=row.name;track.className='track';track.setAttribute('aria-hidden','true');fill.className='fill';fill.style.width=(d.kwh?100*row.kwh/d.kwh:0)+'%';amount.textContent=n(row.kwh)+' kWh';track.append(fill);wrap.append(label,track,amount);bars.append(wrap);}
+    $('scenario').disabled=Boolean(trial)||!(d.top&&d.top.kwh>0);
+    $('export').disabled=!d.rows.length;
+  }catch(e){
+    ['kwh','cost','delta'].forEach(id=>$(id).textContent='—');status.className='error';
+    const match=/^device:(\d+)$/.exec(e.message);
+    status.textContent=match?l.device+match[1]+l.deviceHelp:l.settings;
+    $('tip').textContent='';$('scenario').disabled=true;$('export').disabled=true;
+  }
+}
+$('lang').onclick=()=>{lang=lang==='en'?'zh':'en';localize();render();};
+$('scenario').onclick=()=>{const d=get();if(trial||!d.top?.kwh)return;const input=rows.children[d.top.index].querySelectorAll('input')[2];trial={input,previous:input.value,cost:d.cost};input.value=Math.max(0,+input.value-1);render();$('undo').focus();};
+$('undo').onclick=()=>{if(!trial)return;trial.input.value=trial.previous;trial=null;render();$('scenario').focus();};
+$('add').onclick=()=>{if(rows.children.length<30){trial=null;add([t().newDevice,20,1,1]);rows.lastChild.querySelector('input').select();render();}};
+$('sample').onclick=()=>{trial=null;rows.replaceChildren();powers.forEach((p,i)=>add([t().sampleNames[i],...p],i));$('rate').value=.6;$('days').value=30;$('budget').value=30;render();};
+$('export').onclick=()=>{const d=get(),rate=+$('rate').value;const data=[t().csv,...d.rows.map(x=>[x.name,x.w,x.h,x.q,n(x.kwh),n(x.kwh*rate)])];const url=URL.createObjectURL(new Blob(['\uFEFF'+data.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='wattscope.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+document.addEventListener('input',e=>{if(e.target.matches('.row label:first-child input'))e.target.closest('.row').dataset.sample=-1;trial=null;render();});localize();$('sample').click();
+</script></body></html>
